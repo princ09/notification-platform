@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notification platform</title>
+<style>body{background:#0a192f;color:#ccd6f6;font:14px/1.5 monospace;max-width:1000px;margin:24px auto;padding:0 16px}a{color:#64ffda}input,select,button{font:inherit;background:#112240;color:#ccd6f6;border:1px solid #233554;border-radius:4px;padding:5px}button{color:#64ffda;border-color:#64ffda;cursor:pointer}table{border-collapse:collapse;width:100%}td,th{border:1px solid #233554;padding:3px 8px;text-align:left;vertical-align:top}small{color:#8892b0}.g{display:grid;grid-template-columns:1fr 1fr;gap:16px}.err{color:#ff6b6b}pre{margin:0;white-space:pre-wrap}@media(max-width:800px){.g{grid-template-columns:1fr}}</style>
+<a href="https://princ09.github.io/projects.html">&larr; Projects</a> · <a href="https://github.com/princ09/notification-platform">Code</a>
+<h1>Notification platform</h1>
+<p>Templates with variables, per-user preferences (channels, opt-outs, quiet hours, timezone), digests, smart send time learned from when the user opens messages, a daily cap and de-duplication. The clock here is simulated so you can fast-forward. Delivery is mocked (nothing is really sent).</p>
+<p>Engine: <select id="mode"><option value="local">In-browser</option><option value="live">Live API (Render free, first call ~50 s)</option></select> <small id="st"></small> <span id="err" class="err"></span></p>
+<p>Simulated time: <b id="clock"></b> (UTC) <button data-adv="1">+1 hour</button> <button data-adv="8">+8 hours</button> <button data-adv="24">+1 day</button></p>
+<h3>User prefs</h3>
+<p>User <input id="uid" value="asha" size="6"> UTC offset (min) <input id="tz" value="330" size="4"> quiet from <input id="q0" value="22" size="2"> to <input id="q1" value="8" size="2"> <label><input type="checkbox" id="smart" checked> smart send time</label> <label><input type="checkbox" id="optorders"> opt out of "orders"</label> <label><input type="checkbox" id="chpush" checked> push</label> <label><input type="checkbox" id="chemail" checked> email</label> <button id="save">Save prefs</button></p>
+<h3>Send</h3>
+<p><button data-t="order-shipped">Order shipped (smart/quiet applies)</button> <button data-t="weekly-news">News item (goes to digest)</button> <button data-t="otp">Security code (urgent)</button> <button id="open">Record "user opened a message now"</button> <button id="dup">Send same order twice (dedupe key)</button></p>
+<p><small id="best"></small></p>
+<div class="g"><div><h3>Outbox (delivered)</h3><table id="out"></table></div><div><h3>Queue and suppressed</h3><table id="q"></table></div></div>
+<script type="module">
+import {Platform} from './engine.js';
+const API='__API__',$=id=>document.getElementById(id);
+let now=Date.UTC(2026,0,5,9,0,0),n=0;
+const p=new Platform();
+const seed=()=>{p.setTemplate('order-shipped',{category:'orders',subject:'Order {{id}} shipped',body:'Hi {{name}}, order {{id}} is on its way.'});p.setTemplate('weekly-news',{category:'weekly-news',subject:'News: {{title}}',body:'{{title}}'});p.setTemplate('otp',{category:'security',urgent:true,subject:'Your code is {{code}}',body:'Code {{code}}. Do not share it.'})};seed();
+const J=async(path,method='GET',body)=>{$('st').textContent='working...';try{const r=await fetch(API+path,{method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});const d=await r.json();$('st').textContent='';if(!r.ok)throw new Error(d.error);return d}catch(e){$('st').textContent='';throw e}};
+const live=()=>$('mode').value==='live';
+const hh=t=>new Date(t).toISOString().slice(0,16).replace('T',' ');
+async function call(kind,b){try{$('err').textContent='';
+  if(!live()){ if(kind==='prefs')return p.setPrefs(b.id,b); if(kind==='notify')return p.notify(b); if(kind==='open')return p.recordOpen(b.userId,b.at); if(kind==='tick')return p.tick(b.now); if(kind==='state')return {outbox:p.outbox,queue:p.queue,suppressed:p.suppressed,best:p.bestHour(p.user(b.id))}}
+  else { if(kind==='prefs')return J('/users/'+b.id,'PUT',b); if(kind==='notify')return J('/notify','POST',b); if(kind==='open')return J('/open','POST',b); if(kind==='tick')return J('/tick','POST',b); if(kind==='state'){const o=await J('/outbox');const u=await J('/users/'+b.id);return {...o,best:u.bestHour}}}
+ }catch(e){$('err').textContent=e.message}}
+const prefs=()=>({id:$('uid').value,tz:+$('tz').value,quiet:[+$('q0').value,+$('q1').value],smart:$('smart').checked,optOut:$('optorders').checked?['orders']:[],channels:{push:$('chpush').checked,email:$('chemail').checked,sms:false},digest:{'weekly-news':true}});
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function show(){const s=await call('state',{id:$('uid').value});if(!s)return;$('clock').textContent=hh(now);$('best').textContent=`Learned best hour for ${$('uid').value} (their local time): ${s.best}:00`;
+ const own=x=>x.userId===$('uid').value;
+ $('out').innerHTML='<tr><th>sim time</th><th>via</th><th>message</th><th>why</th></tr>'+s.outbox.filter(own).slice(-12).reverse().map(o=>`<tr><td>${hh(o.at)}</td><td>${o.channel}</td><td><b>${esc(o.subject)}</b><pre>${esc(o.body)}</pre></td><td>${esc(o.why)}</td></tr>`).join('');
+ $('q').innerHTML='<tr><th>state</th><th>detail</th></tr>'+s.queue.filter(own).map(q=>`<tr><td>${q.kind==='digest'?'in digest':'scheduled'}</td><td>${esc(q.line||q.msg.subject)}${q.sendAt?'<br><small>sends '+hh(q.sendAt)+' ('+esc(q.why)+')</small>':''}</td></tr>`).join('')+s.suppressed.filter(own).slice(-8).map(x=>`<tr><td>suppressed</td><td>${esc(x.templateId)}: ${esc(x.reason)}</td></tr>`).join('')}
+$('save').onclick=async()=>{await call('prefs',prefs());show()};
+document.querySelectorAll('[data-adv]').forEach(b=>b.onclick=async()=>{now+=b.dataset.adv*3600e3;await call('tick',{now});show()});
+const vars={'order-shipped':()=>({id:'#'+(++n),name:$('uid').value}),'weekly-news':()=>({title:'Story '+(++n)}),otp:()=>({code:String(100000+Math.floor(Math.random()*899999))})};
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{await call('prefs',prefs());await call('notify',{userId:$('uid').value,templateId:b.dataset.t,vars:vars[b.dataset.t](),at:now});show()});
+$('open').onclick=async()=>{await call('open',{userId:$('uid').value,at:now});show()};
+$('dup').onclick=async()=>{await call('prefs',prefs());const k='o-'+(++n);for(let i=0;i<2;i++)await call('notify',{userId:$('uid').value,templateId:'order-shipped',vars:{id:'#'+n,name:'x'},dedupeKey:k,at:now});show()};
+$('mode').onchange=async()=>{await call('prefs',prefs());show()};
+await call('prefs',prefs());show();
+</script></html>
