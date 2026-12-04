@@ -13,7 +13,7 @@
 <div class="g"><div><h3>Outbox (delivered)</h3><table id="out"></table></div><div><h3>Queue and suppressed</h3><table id="q"></table></div></div>
 <script type="module">
 import {Platform} from './engine.js';
-const API='__API__',$=id=>document.getElementById(id);
+const API='https://notification-platform-tmpr.onrender.com',$=id=>document.getElementById(id);
 let now=Date.UTC(2026,0,5,9,0,0),n=0;
 const p=new Platform();
 const seed=()=>{p.setTemplate('order-shipped',{category:'orders',subject:'Order {{id}} shipped',body:'Hi {{name}}, order {{id}} is on its way.'});p.setTemplate('weekly-news',{category:'weekly-news',subject:'News: {{title}}',body:'{{title}}'});p.setTemplate('otp',{category:'security',urgent:true,subject:'Your code is {{code}}',body:'Code {{code}}. Do not share it.'})};seed();

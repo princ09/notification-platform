@@ -3,7 +3,7 @@
 Decides whether, when and how to notify a user. Node backend plus a static demo with a simulated clock.
 
 - **Live demo:** https://princ09.github.io/notification-platform/ (pick "Live API" to use the Render backend)
-- **API:** __API__/health
+- **API:** https://notification-platform-tmpr.onrender.com/health
 
 ## What it does
 - **Templates** with `{{variables}}`; a missing variable is an error, not a blank.
